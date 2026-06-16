@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Específico BJJ - Tierra Zen</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/feather-icons"></script>
+  <style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    * { -webkit-tap-highlight-color: transparent; }
+    /* Paleta Tierra Zen: Fondo principal y texto base suavizado */
+    body { background-color: #1E1B18; margin: 0; color: #E6E0D8; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const countSets = (repsStr) => {
+      if (!repsStr) return 0;
+      const matches = [...repsStr.matchAll(/(\d+)x/g)];
+      return matches.length > 0 ? matches.reduce((acc, m) => acc + parseInt(m[1]), 0) : 1;
+    };
+
+    const estimateTime = (repsStr) => {
+      if (typeof repsStr === 'string' && repsStr.includes('6m')) {
+        const matches = [...repsStr.matchAll(/(\d+)x/g)];
+        return matches.length > 0 ? parseInt(matches[0][1]) * 6 : 6;
+      }
+      const sets = countSets(repsStr);
+      return sets === 0 ? 0 : (sets * 1.5) + ((sets - 1) * 2);
+    };
+
+    const calculateAverage = (exerciseWeights) => {
+      if (!exerciseWeights) return '-';
+      let sum = 0; let count = 0;
+      if (typeof exerciseWeights === 'string' || typeof exerciseWeights === 'number') {
+        return Number(exerciseWeights) || '-';
+      }
+      Object.values(exerciseWeights).forEach(val => {
+        const num = parseFloat(val);
+        if (!isNaN(num)) { sum += num; count++; }
+      });
+      return count > 0 ? (sum / count).toFixed(1).replace(/\.0$/, '') : '-';
+    };
+
+    const getPreviousWeekMax = (currentWeek, exId) => {
+      if (currentWeek === 0) return null;
+      try {
+        const prevDataStr = localStorage.getItem('rutinapp_data_s' + (currentWeek - 1));
+        if (!prevDataStr) return null;
+        
+        const prevData = JSON.parse(prevDataStr);
+        const prevPesos = prevData.pesos || {};
+        const exWeights = prevPesos[exId];
+
+        if (!exWeights) return null;
+
+        let maxWeight = 0;
+        if (typeof exWeights === 'object' && exWeights !== null) {
+          Object.values(exWeights).forEach(val => {
+            const num = parseFloat(val.toString().replace(',','.'));
+            if (!isNaN(num) && num > maxWeight) maxWeight = num;
+          });
+        } else {
+          const num = parseFloat(exWeights.toString().replace(',','.'));
+          if (!isNaN(num) && num > maxWeight) maxWeight = num;
+        }
+
+        return maxWeight > 0 ? maxWeight : null;
+      } catch (e) {
+        return null;
+      }
+    };
+
+    const workoutData = {
+      semanas: [1, 2, 3, 4],
+      dias: [
+        {
+          id: 1, nombre: "Día 1: Potencia 1",
+          calentamiento: {
+             titulo: "Calentamiento (3 vueltas)",
+             ejercicios: [
+              { nombre: "Lanzamiento mb Sentado c/l", reps: ["3", "4", "3", "3"] },
+              { nombre: "T2B Rápidos", reps: ["5", "6", "5", "5"] },
+              { nombre: "Buenos días", reps: ["5", "6", "5", "5"] }
+            ]
+           },
+          bloques: [
+            { titulo: "Ejercicios Principales", ejercicios: [
+              { id: "d1-arranque", nombre: "Arranque a 1 Bb c/l", reps: ["5x3", "4x3 1x2", "2x3 2x2 1x1", "4x3"] },
+              { id: "d1-empuje", nombre: "Empuje a 1 Bb c/l", reps: ["5x3", "4x3 1x2", "2x3 2x2 1x1", "4x3"] },
+              { id: "d1-swing", nombre: "Swing a 1 Bb c/l", reps: ["5x3", "4x3 1x2", "2x3 2x2 1x1", "4x3"] },
+              { id: "d1-bulgara-salto", nombre: "Búlgara con salto al step c/l", reps: ["4x8", "4x10", "4x12", "4x8"] },
+              { id: "d1-tiron", nombre: "Tirón elastico 1 brazo c/l", reps: ["4x8", "4x10", "4x12", "4x8"] },
+              { id: "d1-flexiones-step", nombre: "Flexiones entre step", reps: ["4x8", "4x10", "4x12", "4x8"] }
+            ]}
+          ]
+        },
+        {
+          id: 2, nombre: "Día 2: Fuerza Máxima",
+          calentamiento: {
+             titulo: "Entrada en calor",
+             ejercicios: [
+              { nombre: "Movimiento articular + 2 Series livianas", reps: ["2 series", "2 series", "2 series", "2 series"] }
+            ]
+           },
+          bloques: [
+            { titulo: "Ejercicios Principales", ejercicios: [
+              { id: "d2-sumo", nombre: "Sentadilla sumo", reps: ["4x3", "3x3 1x2", "2x3 1x2 1x1", "3x3"] },
+              { id: "d2-pm-sumo", nombre: "Peso muerto sumo", reps: ["4x3", "3x3 1x2", "2x3 1x2 1x1", "3x3"] },
+              { id: "d2-remo", nombre: "Remo a 1 brazo c/lado", reps: ["4x3", "3x3 1x2", "2x3 1x2 1x1", "3x3"] },
+              { id: "d2-banco", nombre: "Banco declinado c/mancuernas", reps: ["4x3", "3x3 1x2", "2x3 1x2 1x1", "3x3"] },
+              { id: "d2-acc", nombre: "Abdominales 200º + Buenos días", reps: ["4x8+4x8", "4x9+4x10", "4x10+3x12", "3x8+3x8"] }
+            ]}
+          ]
+        },
+        {
+          id: 3, nombre: "Día 3: Potencia 2",
+          calentamiento: {
+             titulo: "Calentamiento (3 vueltas)",
+             ejercicios: [
+              { nombre: "Twist Vertical c/l", reps: ["3", "4", "3", "3"] },
+              { nombre: "Lanzamiento MB frente", reps: ["5", "6", "5", "5"] },
+              { nombre: "Lumbares invertidos", reps: ["5", "6", "5", "5"] }
+            ]
+           },
+          bloques: [{ titulo: "Ejercicios Principales", ejercicios: [
+              { id: "d3-arranque-tijera", nombre: "Arranque colgado de tijera", reps: ["5x3", "4x3 1x2", "2x3 2x2 1x1", "4x3"] },
+              { id: "d3-cargada-tijera", nombre: "Cargada colgado de tijera", reps: ["5x3", "4x3 1x2", "2x3 2x2 1x1", "4x3"] },
+              { id: "d3-2do-tiempo", nombre: "2do tiempo de tijera", reps: ["5x3", "4x3 1x2", "2x3 2x2 1x1", "4x3"] },
+              { id: "d3-rodillas-salto", nombre: "De rodillas a cuclillas + salto adel", reps: ["4x8", "4x10", "4x12", "4x8"] },
+              { id: "d3-mb-acostado", nombre: "Mb acostado", reps: ["4x8", "4x10", "4x12", "4x8"] },
+              { id: "d3-mb-adelante", nombre: "Mb Adelante", reps: ["4x8", "4x10", "4x12", "4x8"] }
+            ]}]
+        },
+        {
+          id: 4, nombre: "Día 4: Fuerza y Transferencia",
+          calentamiento: {
+             titulo: "Circuito (x4 vueltas)",
+             ejercicios: [
+              { nombre: "Abdominales 200°", reps: ["20", "20", "20", "20"] }, 
+              { nombre: "Metidas de arranque + ISO 4''", reps: ["5", "6", "5", "5"] }, 
+              { nombre: "Puente a 1 pierna", reps: ["10", "12", "10", "10"] }
+            ]
+           },
+          bloques: [
+            { titulo: "Transferencia", ejercicios: [
+              { id: "d4-sent-ade", nombre: "Sentadilla Adelante + 30'' pausa + 10 Saltos", reps: ["5x3", "4x3 1x2", "2x3 2x2 1x1", "4x3"] },
+              { id: "d4-dom", nombre: "Dominada supina", reps: ["5x3", "4x3 1x2", "2x3 2x2 1x1", "4x3"] },
+              { id: "d4-fuerza", nombre: "Banco Declinado + Fuerza Estricta", reps: ["5x3", "4x3 1x2", "2x3 2x2 1x1", "4x3"] },
+              { id: "d4-bd", nombre: "Buenos Días (+ ISO 4'' abajo)", reps: ["5x3", "4x3 1x2", "2x3 2x2 1x1", "4x3"] },
+              { id: "d4-plancha", nombre: "Plancha dinámica c/l", reps: ["4x8", "4x10", "4x12", "4x8"] }
+            ]}
+          ]
+        },
+        {
+          id: 5, nombre: "Día 5: Resistencia Muscular R-M",
+          calentamiento: {
+             titulo: "Entrada en Calor",
+             ejercicios: [
+              { nombre: "Movimiento articular y calentamiento general", reps: ["10 min", "10 min", "10 min", "10 min"] }
+            ]
+           },
+          bloques: [
+            { titulo: "Ejercicios AMRAP", ejercicios: [
+              { id: "d5-estocada", nombre: "Estocada c/salto c/l", reps: ["6", "8", "6", "6"], hideSets: true, singleWeight: true },
+              { id: "d5-flex-despegue", nombre: "Flexiones con despegue", reps: ["10", "10", "10", "10"], hideSets: true, singleWeight: true },
+              { id: "d5-empuje-dinamico", nombre: "Empuje de cadera dinámico c/l", reps: ["6", "8", "6", "6"], hideSets: true, singleWeight: true },
+              { id: "d5-dominadas", nombre: "Dominadas pronas", reps: ["8", "10", "8", "8"], hideSets: true, singleWeight: true },
+              { id: "d5-t2b", nombre: "T2B", reps: ["5", "6", "5", "5"], hideSets: true, singleWeight: true },
+              { id: "d5-fondos", nombre: "Fondos en paralelas", reps: ["8", "10", "8", "8"], hideSets: true, singleWeight: true }
+            ]},
+            { titulo: "Control de Vueltas", ejercicios: [
+              { id: "d5-rondas", nombre: "Marcar al completar vuelta de 6 min", reps: ["4x6m", "5x6m", "4x6m", "4x6m"], hideWeight: true, isRound: true }
+            ]}
+          ]
+        }
+      ]
+    };
+
+    const Timer = ({ trigger, onReset }) => {
+      const [timeLeft, setTimeLeft] = useState(0);
+      const [isActive, setIsActive] = useState(false);
+      const [isOpen, setIsOpen] = useState(false);
+      const timerRef = useRef(null);
+
+      useEffect(() => {
+        if (trigger?.reset) {
+          setTimeLeft(0); setIsActive(false); setIsOpen(false); if (onReset) onReset();
+        } else if (trigger?.openSelector) {
+          setTimeLeft(0); setIsActive(false); setIsOpen(true);
+        } else if (trigger?.time > 0) {
+          setTimeLeft(trigger.time); setIsActive(true); setIsOpen(true);
+        }
+      }, [trigger]);
+
+      useEffect(() => {
+        if (isActive && timeLeft > 0) {
+          timerRef.current = setInterval(() => {
+            setTimeLeft((prev) => {
+              if (prev <= 1) { setIsActive(false); return 0; }
+              return prev - 1;
+            });
+          }, 1000);
+        } else {
+          clearInterval(timerRef.current);
+        }
+        return () => clearInterval(timerRef.current);
+      }, [isActive, timeLeft]);
+
+      const timeOptions = [
+        { label: '30s', val: 30 }, { label: '1m', val: 60 }, { label: '2m', val: 120 },
+        { label: '3m', val: 180 }, { label: '4m', val: 240 }, { label: '5m', val: 300 }
+      ];
+
+      return (
+        <div className="fixed bottom-6 right-6 z-[100] flex flex-col items-end">
+          {isOpen && (
+            <div className="mb-4 w-72 p-6 rounded-[2rem] bg-[#1E1B18] border-2 border-[#342E29] shadow-2xl">
+              <div className="flex justify-between items-center mb-4">
+                <span className="text-[10px] font-bold text-[#D3C4A9] uppercase tracking-widest">
+                  {timeLeft === 0 && !isActive ? 'Seleccione descanso' : 'Descanso'}
+                </span>
+                <button onClick={() => setIsOpen(false)} className="text-[#D3C4A9] p-1 hover:text-[#8B9474] transition-all"><i data-feather="x" width="18" height="18"></i></button>
+              </div>
+              
+              <div className={`text-center text-5xl font-mono font-black mb-6 ${timeLeft <= 10 && timeLeft > 0 ? 'text-[#8B9474]' : 'text-[#E6E0D8]'}`}>
+                {Math.floor(timeLeft/60)}:{(timeLeft%60).toString().padStart(2,'0')}
+              </div>
+              
+              {timeLeft === 0 && !isActive ? (
+                <div className="grid grid-cols-3 gap-2 mb-4">
+                  {timeOptions.map(t => (
+                    <button key={t.val} onClick={() => {setTimeLeft(t.val); setIsActive(true);}} className="py-3 bg-[#342E29] rounded-2xl text-xs font-bold text-[#E6E0D8] border border-[#342E29] hover:border-[#8B9474] hover:text-[#8B9474] transition-colors">
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2 mb-4">
+                  {[30, 60, 120].map(t => (
+                    <button key={t} onClick={() => {setTimeLeft(p => p+t); setIsActive(true);}} className="py-2 bg-[#342E29] rounded-xl text-[10px] font-bold text-[#E6E0D8] border border-[#342E29] hover:border-[#8B9474] hover:text-[#8B9474] transition-colors">+{t}s</button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex gap-2 mt-2">
+                <button onClick={() => setIsActive(!isActive)} disabled={timeLeft === 0} className={`flex-[2] py-4 rounded-2xl font-black text-xs transition-colors shadow-sm ${timeLeft === 0 ? 'bg-[#1E1B18] text-[#9B7E67] border-2 border-[#342E29] cursor-not-allowed shadow-none' : isActive ? 'bg-[#1E1B18] text-[#E6E0D8] border-2 border-[#9B7E67] shadow-md' : 'bg-gradient-to-r from-[#AD8D73] to-[#9B7E67] text-[#1E1B18] shadow-[0_8px_20px_rgba(173,141,115,0.4)] border-none'}`}>
+                  {isActive ? 'PAUSA' : 'START'}
+                </button>
+                <button onClick={() => {setTimeLeft(0); setIsActive(false);}} className="flex-1 py-4 bg-[#342E29] rounded-2xl text-[#E6E0D8] border border-[#342E29] flex items-center justify-center hover:border-[#8B9474] hover:text-[#8B9474] transition-all">
+                  <i data-feather="refresh-cw" width="18" height="18"></i>
+                </button>
+              </div>
+            </div>
+          )}
+          <button onClick={() => setIsOpen(!isOpen)} className="w-16 h-16 rounded-[1.5rem] bg-[#8B9474] flex items-center justify-center shadow-[0_8px_20px_rgba(139,148,116,0.4)] text-[#1E1B18] relative active:scale-95 transition-transform border-2 border-[#E6E0D8]/40">
+            <i data-feather="clock" width="28" height="28" stroke-width="2.5"></i>
+            {timeLeft > 0 && <span className="absolute -top-2 -right-2 bg-[#1E1B18] text-[#8B9474] text-[10px] px-2 py-0.5 rounded-full border-2 border-[#8B9474] shadow-sm font-black">{Math.floor(timeLeft/60)}:{(timeLeft%60).toString().padStart(2,'0')}</span>}
+          </button>
+        </div>
+      );
+    };
+
+    function App() {
+      const getInitialActiveDay = () => {
+        for (let w = 0; w < workoutData.semanas.length; w++) {
+          const savedDataStr = localStorage.getItem('rutinapp_data_s' + w);
+          let dStates = {};
+          if (savedDataStr) {
+            try { dStates = JSON.parse(savedDataStr).dayStates || {}; } catch(e) {}
+          }
+          for (let d = 0; d < workoutData.dias.length; d++) {
+            const dayId = workoutData.dias[d].id;
+            if (!dStates[`day_${dayId}`]) {
+              return { w, d };
+            }
+          }
+        }
+        return { w: 0, d: 0 };
+      };
+
+      const [initialState] = useState(getInitialActiveDay);
+      const [semana, setSemana] = useState(initialState.w); 
+      const [diaActivo, setDiaActivo] = useState(initialState.d);
+      
+      const [completados, setCompletados] = useState({});
+      const [pesos, setPesos] = useState({});
+      const [dayStates, setDayStates] = useState({}); 
+      const [showWarmup, setShowWarmup] = useState(false);
+      const [timerTrigger, setTimerTrigger] = useState(null);
+      const [confirmData, setConfirmData] = useState(null);
+
+      useEffect(() => {
+        if (window.feather) window.feather.replace();
+      });
+
+      useEffect(() => {
+        const savedData = localStorage.getItem('rutinapp_data_s' + semana);
+        if (savedData) {
+          try {
+            const parsed = JSON.parse(savedData);
+            setPesos(parsed.pesos || {});
+            setCompletados(parsed.completados || {});
+            setDayStates(parsed.dayStates || {});
+          } catch (e) {
+            console.error("Error al leer datos locales:", e);
+          }
+        } else {
+          setPesos({}); setCompletados({}); setDayStates({});
+        }
+      }, [semana]);
+
+      const saveData = (nP, nC, nD) => {
+        const dataToSave = {
+          pesos: nP || pesos,
+          completados: nC || completados,
+          dayStates: nD || dayStates
+        };
+        try {
+          localStorage.setItem('rutinapp_data_s' + semana, JSON.stringify(dataToSave));
+        } catch (e) {
+          console.error("Error al guardar localmente offline:", e);
+        }
+      };
+
+      const handleWeightChange = (exId, setIdx, value) => {
+        const currentExWeights = pesos[exId];
+        let newExWeights = {};
+        if (typeof currentExWeights === 'object' && currentExWeights !== null) {
+          newExWeights = { ...currentExWeights, [setIdx]: value };
+        } else {
+          newExWeights = { [setIdx]: value };
+        }
+        const n = { ...pesos, [exId]: newExWeights };
+        setPesos(n); saveData(n, null, null);
+      };
+
+      const toggleSet = (exId, setIdx, total, exName) => {
+        const current = [...(completados[exId] || new Array(total).fill(false))];
+        const isMarkingDone = !current[setIdx];
+
+        if (!isMarkingDone) {
+          setConfirmData({ type: 'unlock_set', id: exId, idx: setIdx, msg: "¿Desmarcar serie?" });
+          return;
+        }
+
+        current[setIdx] = true;
+        const next = { ...completados, [exId]: current };
+        setCompletados(next); saveData(null, next, null);
+
+        setTimerTrigger({ openSelector: true, rand: Math.random() });
+      };
+
+      const currentDay = workoutData.dias[diaActivo] || workoutData.dias[0];
+      const isDayDone = dayStates[`day_${currentDay.id}`];
+      
+      let totalTime = 10;
+      currentDay.bloques.forEach(b => b.ejercicios.forEach(e => {
+        totalTime += estimateTime(e.reps[semana]) + 2;
+      }));
+      totalTime = Math.round(totalTime);
+
+      return (
+        <div className="min-h-screen font-sans pb-0 text-left overflow-x-hidden flex flex-col relative bg-[#1E1B18] text-[#E6E0D8]">
+          
+          <div className="fixed inset-0 z-0 pointer-events-none">
+            <img src="https://images.unsplash.com/photo-1574680096145-d05b474e2155?auto=format&fit=crop&q=80&w=1080" alt="Fondo Gym" className="w-full h-full object-cover opacity-30 grayscale" />
+            <div className="absolute inset-0 bg-gradient-to-br from-[#1E1B18]/90 via-[#2C2723]/80 to-[#342E29]/70"></div>
+          </div>
+
+          <header className="p-5 pt-10 sticky top-0 z-40 bg-[#1E1B18]/85 backdrop-blur-xl border-b border-[#342E29]/50">
+            <div className="flex flex-col sm:flex-row justify-between gap-4 mb-6">
+              <div className="flex items-center gap-4">
+                <div className="w-14 h-14 bg-[#342E29] rounded-[1.2rem] flex items-center justify-center text-[#8B9474] shadow-md border border-[#8B9474]/30">
+                  <i data-feather="activity" width="28" height="28"></i>
+                </div>
+                <div className="overflow-hidden">
+                  <h1 className="text-2xl font-black tracking-tighter uppercase italic leading-none truncate text-[#E6E0D8]">
+                    ESPECÍFICO <span className="text-[#8B9474]">BJJ</span>
+                  </h1>
+                  <p className="text-[#D3C4A9] text-[10px] font-bold uppercase tracking-widest mt-1">Sesión: ~{totalTime} min</p>
+                </div>
+              </div>
+              
+              <div className="flex bg-[#1E1B18] p-1.5 rounded-[1.2rem] border-2 border-[#342E29]">
+                {workoutData.semanas.map((s, i) => (
+                  <button key={s} onClick={() => setSemana(i)} className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${semana === i ? 'bg-[#8B9474] text-[#1E1B18] shadow-md' : 'text-[#D3C4A9] hover:bg-[#342E29] hover:text-[#E6E0D8]'}`}>
+                    S{s}
+                  </button>
+                ))}
+              </div>
+            </div>
+            
+            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2">
+              {workoutData.dias.map((d, i) => (
+                <button key={d.id} onClick={() => {setDiaActivo(i); setShowWarmup(false);}} className={`flex-none px-6 py-3.5 rounded-[1.2rem] text-[10px] font-bold uppercase tracking-widest transition-all relative ${diaActivo === i ? 'bg-[#E6E0D8] text-[#1E1B18] shadow-md' : 'bg-[#1E1B18] text-[#D3C4A9] border-2 border-[#342E29] hover:border-[#8B9474]/50 hover:text-[#8B9474]'}`}>
+                  Día {d.id}
+                  {dayStates[`day_${d.id}`] && <div className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-[#8B9474] rounded-full border-2 border-[#1E1B18] shadow-sm" />}
+                </button>
+              ))}
+            </div>
+          </header>
+
+          <main className="relative z-10 flex-1 mt-4 px-5 sm:px-8 pb-32 flex flex-col w-full mx-auto max-w-xl space-y-8">
+            
+            <div className="bg-gradient-to-r from-[#AD8D73] to-[#9B7E67] rounded-[2.5rem] p-8 shadow-[0_12px_30px_rgba(173,141,115,0.25)] border border-[#AD8D73]/40 flex justify-between items-center relative overflow-hidden">
+              <div className="absolute top-0 right-0 w-40 h-40 bg-[#E6E0D8]/20 rounded-full blur-3xl transform translate-x-8 -translate-y-8"></div>
+              <div className="relative z-10">
+                <div className="flex gap-4 text-[#1E1B18]/70 text-[10px] font-bold uppercase tracking-widest mb-3">
+                  <div className="flex items-center gap-1.5"><i data-feather="clock" width="14" height="14"></i> {totalTime}m</div>
+                  <div className="flex items-center gap-1.5"><i data-feather="star" width="14" height="14"></i> Sem {semana+1}</div>
+                </div>
+                <h2 className="text-3xl font-black italic uppercase tracking-tighter text-[#1E1B18] leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.15)]">{currentDay.nombre}</h2>
+              </div>
+              {isDayDone && <div className="bg-[#1E1B18] text-[#8B9474] px-3 py-1.5 rounded-xl text-[10px] font-black shrink-0 shadow-sm relative z-10 border border-[#8B9474]/30">SELLADO</div>}
+            </div>
+
+            <section>
+              <button onClick={() => setShowWarmup(!showWarmup)} className="w-full flex justify-between items-center p-6 font-bold text-[#E6E0D8] bg-[#342E29] rounded-[2rem] text-[10px] uppercase tracking-[0.2em] transition-colors shadow-sm border border-[#9B7E67] hover:border-[#8B9474]/50 hover:shadow-md">
+                <div className="flex items-center gap-3"><i data-feather="zap" width="18" height="18" className="text-[#8B9474]"></i><span>Entrada en Calor</span></div>
+                <i data-feather="chevron-down" width="20" height="20" className={`transition-transform duration-300 text-[#D3C4A9] ${showWarmup ? 'rotate-180 text-[#8B9474]' : ''}`}></i>
+              </button>
+              
+              {showWarmup && (
+                <div className="pt-4 space-y-3 px-2">
+                  <div className="text-[#8B9474] text-[10px] font-black uppercase tracking-widest mb-3 px-2">
+                    {currentDay.calentamiento.titulo}
+                  </div>
+                  <ul className="grid gap-3">
+                    {currentDay.calentamiento.ejercicios.map((ex, i) => {
+                      const currentWarmupReps = Array.isArray(ex.reps) ? ex.reps[semana] : ex.reps;
+                      return (
+                        <li key={i} className="flex justify-between items-center gap-4 text-xs font-bold text-[#D3C4A9] bg-[#1E1B18] p-5 rounded-[1.5rem] shadow-md border border-[#342E29] hover:border-[#8B9474]/30 transition-colors">
+                          <div className="flex items-center gap-3">
+                            <div className="w-2.5 h-2.5 rounded-full bg-[#8B9474] shrink-0"></div>
+                            <span className="capitalize text-[#E6E0D8]">{ex.nombre}</span>
+                          </div>
+                          {currentWarmupReps && (
+                            <span className="bg-[#342E29] text-[#8B9474] px-3 py-1.5 rounded-xl text-[10px] whitespace-nowrap font-black border border-[#8B9474]/20">
+                              {currentWarmupReps}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </section>
+
+            {currentDay.bloques.map((bloque, bIdx) => (
+              <section key={bIdx} className="space-y-6">
+                <h3 className="text-[10px] font-black text-[#D3C4A9] uppercase tracking-widest pl-4 border-l-4 border-[#8B9474] ml-1 flex flex-wrap items-center gap-2">
+                  <span>{bloque.titulo}</span>
+                  {(currentDay.id === 5) && bloque.titulo.includes("Control de Vueltas") && (
+                    <span className="bg-[#342E29] text-[#D3C4A9] px-2.5 py-1 rounded-lg font-bold mt-1 sm:mt-0 border border-[#9B7E67]">
+                      {semana === 1 ? '5 SERIES x 6 MIN' : '4 SERIES x 6 MIN'} | PAUSA: {semana === 1 ? 5 : 4} MIN
+                    </span>
+                  )}
+                </h3>
+                
+                <div className="space-y-5">
+                  {bloque.ejercicios.map((ex) => {
+                    const totalSets = countSets(ex.reps[semana]);
+                    const estTime = estimateTime(ex.reps[semana]);
+                    const currentSets = completados[ex.id] || new Array(totalSets).fill(false);
+                    const isAllDone = !ex.hideSets && currentSets.length > 0 && currentSets.every(s => s);
+                    
+                    const prevMax = getPreviousWeekMax(semana, ex.id);
+
+                    return (
+                      <div key={ex.id} className={`p-7 rounded-[2rem] transition-all bg-[#342E29] ${isAllDone ? 'border-2 border-[#9B7E67] opacity-70' : 'shadow-lg border border-[#9B7E67]'}`}>
+                        <div className="flex justify-between items-start mb-6">
+                          <div className="space-y-4 pr-3 overflow-hidden">
+                            <h4 className="capitalize font-black text-xl tracking-tight text-[#E6E0D8] leading-tight">{ex.nombre}</h4>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase ${isAllDone ? 'bg-[#1E1B18] text-[#D3C4A9]' : 'bg-[#1E1B18] text-[#E6E0D8] border border-[#9B7E67]'}`}>{ex.reps[semana]}</span>
+                              {!ex.hideSets && <span className="text-[10px] text-[#D3C4A9] font-bold border-2 border-[#9B7E67] px-3 py-1.5 rounded-xl bg-[#1E1B18]">~{estTime}m</span>}
+                            </div>
+                          </div>
+                          {!ex.hideSets && (
+                            <div className={`p-1 transition-all ${isAllDone ? 'text-[#8B9474]' : 'text-[#D3C4A9]'} shrink-0`}>
+                              {isAllDone ? <i data-feather="check-circle" width="36" height="36" className="text-[#8B9474] fill-[#1E1B18]"></i> : <div className="w-12 h-12 rounded-[1.2rem] border-2 border-[#9B7E67] flex items-center justify-center text-sm font-black text-[#D3C4A9] bg-[#1E1B18]">{totalSets}</div>}
+                            </div>
+                          )}
+                        </div>
+
+                        {!ex.hideWeight && (
+                          <div className="flex items-center justify-between p-5 rounded-[1.5rem] mb-6 transition-all bg-[#1E1B18] border border-[#342E29]">
+                            <div className="flex items-center gap-4">
+                               <div className="p-3 bg-[#342E29] rounded-[1rem] shadow-sm text-[#8B9474] border border-[#342E29]">
+                                 <i data-feather="target" width="18" height="18"></i>
+                               </div>
+                               <div className="flex flex-col gap-1.5">
+                                 <span className="text-[10px] font-bold text-[#D3C4A9] uppercase tracking-widest opacity-90 leading-none">
+                                   {ex.singleWeight ? 'Peso Base' : 'Promedio'}
+                                 </span>
+                                 {prevMax && (
+                                   <span className="text-[9px] font-black text-[#AD8D73] bg-[#AD8D73]/10 px-2 py-0.5 rounded border border-[#AD8D73]/20 w-max leading-none uppercase shadow-sm">
+                                     MAX S{semana}: {prevMax}KG
+                                   </span>
+                                 )}
+                               </div>
+                            </div>
+                            <div className="flex items-baseline gap-1">
+                               {ex.singleWeight ? (
+                                 <input
+                                    type="text" inputMode="decimal" placeholder="0"
+                                    value={typeof pesos[ex.id] === 'object' ? (pesos[ex.id]?.[0] || '') : (pesos[ex.id] || '')}
+                                    disabled={isDayDone}
+                                   onChange={(e) => handleWeightChange(ex.id, 0, e.target.value)}
+                                   className={`w-20 text-right text-3xl font-black bg-transparent focus:outline-none rounded-none placeholder:text-[#9B7E67] ${isDayDone ? 'text-[#E6E0D8]' : 'text-[#E6E0D8] border-b-2 border-[#9B7E67] focus:border-[#8B9474]'}`}
+                                 />
+                               ) : (
+                                 <span className="text-3xl font-black text-[#E6E0D8] tracking-tighter">{calculateAverage(pesos[ex.id])}</span>
+                               )}
+                               <span className="text-[11px] font-bold text-[#D3C4A9] uppercase opacity-80">kg</span>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap gap-4">
+                          {new Array(totalSets).fill(0).map((_, i) => {
+                            const isDone = currentSets[i];
+                            const setWeight = typeof pesos[ex.id] === 'object' ? (pesos[ex.id]?.[i] || '') : (pesos[ex.id] || '');
+                            return (
+                              <div key={i} className="flex flex-col items-center gap-3">
+                                {!ex.hideWeight && !ex.singleWeight && (
+                                  <input
+                                     type="text" inputMode="decimal" placeholder="kg"
+                                     value={setWeight} disabled={isDone || isDayDone}
+                                    onChange={(e) => handleWeightChange(ex.id, i, e.target.value)}
+                                    className={`w-16 text-center text-[13px] font-black py-3 rounded-xl focus:outline-none transition-all ${isDone || isDayDone ? 'bg-[#1E1B18] border-2 border-[#342E29] text-[#D3C4A9]' : 'bg-[#1E1B18] border-b-2 border-[#9B7E67] focus:border-[#8B9474] text-[#E6E0D8] placeholder:text-[#9B7E67] shadow-sm'}`}
+                                  />
+                                )}
+                                {!ex.hideSets && (
+                                  <button
+                                    disabled={isDayDone}
+                                    onClick={() => toggleSet(ex.id, i, totalSets, ex.nombre)}
+                                    className={`w-16 h-16 rounded-[1.25rem] flex flex-col items-center justify-center transition-all ${isDone ? 'bg-[#8B9474] text-[#1E1B18] shadow-[0_4px_12px_rgba(139,148,116,0.4)] border-none scale-105' : 'bg-[#1E1B18] border-2 border-[#342E29] text-[#D3C4A9] active:scale-95 hover:border-[#8B9474] hover:text-[#E6E0D8] hover:shadow-md'}`}
+                                  >
+                                    <span className="text-[8px] font-bold opacity-80 leading-none mb-1">{ex.isRound ? 'VUELTA' : 'SET'}</span>
+                                    <span className="text-base font-black leading-none">{i+1}</span>
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+
+            <div className="mt-6 pt-10">
+              {!isDayDone ? (
+                <button onClick={() => setConfirmData({ type: 'finish', msg: "¿Finalizar y sellar la sesión?" })} className="w-full py-6 rounded-[2rem] bg-gradient-to-r from-[#AD8D73] to-[#9B7E67] text-[#1E1B18] font-black text-xs uppercase tracking-[0.2em] shadow-[0_8px_20px_rgba(173,141,115,0.3)] border border-[#AD8D73]/50 flex items-center justify-center gap-3 active:scale-95 transition-transform hover:opacity-90">
+                  <i data-feather="check" width="22" height="22"></i> FINALIZAR SESIÓN
+                </button>
+              ) : (
+                <div className="text-center space-y-5">
+                  <div className="bg-[#342E29] border-2 border-[#8B9474]/50 shadow-lg p-8 rounded-[2rem] flex flex-col items-center">
+                    <i data-feather="check-circle" width="56" height="56" className="text-[#8B9474] mb-4"></i>
+                    <h3 className="text-2xl font-black italic text-[#E6E0D8] uppercase">Día Completado</h3>
+                  </div>
+                  <button onClick={() => setConfirmData({ type: 'reset', msg: "¿Desbloquear este día para editar pesos?" })} className="text-[#D3C4A9] text-[10px] font-bold uppercase tracking-widest flex items-center justify-center gap-2 mx-auto hover:text-[#8B9474] hover:shadow-md transition-all p-4 bg-[#1E1B18] rounded-2xl shadow-sm border border-[#342E29] hover:border-[#8B9474]/50">
+                    <i data-feather="unlock" width="16" height="16"></i> Desbloquear día
+                  </button>
+                </div>
+              )}
+            </div>
+          </main>
+
+          <Timer trigger={timerTrigger} onReset={() => setTimerTrigger(null)} />
+
+          {confirmData && (
+            <div className="fixed inset-0 bg-[#000000]/80 backdrop-blur-md z-[200] flex items-center justify-center p-6 text-center">
+              <div className="bg-[#1E1B18] p-8 rounded-[2.5rem] max-w-sm w-full shadow-2xl flex flex-col items-center border border-[#342E29]">
+                <div className="w-20 h-20 bg-[#342E29] rounded-[1.5rem] flex items-center justify-center mb-6 text-[#8B9474] border border-[#8B9474]/30 shadow-md">
+                  <i data-feather="alert-circle" width="36" height="36"></i>
+                </div>
+                <h3 className="text-[#E6E0D8] font-black uppercase italic tracking-tighter text-2xl mb-2">Confirmación</h3>
+                <p className="text-[#D3C4A9] text-sm mb-8 font-bold uppercase tracking-tight">{confirmData.msg}</p>
+                <div className="space-y-4 w-full">
+                  <button onClick={() => {
+                    if (confirmData.type === 'finish') {
+                      const n = { ...dayStates, [`day_${currentDay.id}`]: true };
+                      setDayStates(n); saveData(null, null, n);
+                    } else if (confirmData.type === 'reset') {
+                      const n = { ...dayStates, [`day_${currentDay.id}`]: false };
+                      setDayStates(n); saveData(null, null, n);
+                    } else if (confirmData.type === 'unlock_set') {
+                      const n = [...completados[confirmData.id]]; n[confirmData.idx] = false;
+                      const nc = { ...completados, [confirmData.id]: n };
+                      setCompletados(nc); saveData(null, nc, null);
+                      setTimerTrigger({ reset: true, rand: Math.random() });
+                    }
+                    setConfirmData(null);
+                  }} className="w-full bg-[#8B9474] py-5 rounded-[1.5rem] font-black text-sm uppercase text-[#1E1B18] shadow-[0_8px_16px_rgba(139,148,116,0.3)] active:scale-95 transition-transform hover:bg-[#E6E0D8]">
+                    Aceptar
+                  </button>
+                  <button onClick={() => setConfirmData(null)} className="w-full py-4 text-[#D3C4A9] font-bold text-[11px] uppercase tracking-widest hover:bg-[#342E29] hover:text-[#E6E0D8] rounded-[1.5rem] transition-all border border-transparent hover:border-[#9B7E67]">Cancelar</button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
